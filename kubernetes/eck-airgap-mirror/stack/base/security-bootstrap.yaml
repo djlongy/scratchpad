@@ -1,0 +1,86 @@
+# Creates the custom roles and the OIDC role mappings through the Elasticsearch API.
+# Native roles and mappings show in Kibana (Stack Management, Roles and Role Mappings) and
+# need no ECK Enterprise licence. The Job waits for Elasticsearch, PUTs every file in
+# security/roles/ and security/role-mappings/ (idempotent), then exits.
+# It deletes itself 5 minutes after success, so the next `kubectl apply -k` runs it again.
+# Removing a file does not delete the role or mapping: delete it in Kibana or with the API.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: security-bootstrap
+  namespace: elastic
+spec:
+  backoffLimit: 20
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      imagePullSecrets:
+      - name: registry-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: bootstrap
+        # The Elasticsearch image, already mirrored for the cluster; it has curl.
+        image: docker.elastic.co/elasticsearch/elasticsearch:9.5.2@sha256:9c1e1afc2bda921b35025e21c72ec6e392266995aa35ad6a47887363592718be
+        command: [bash, -ec]
+        args:
+        - |
+          ES=https://es-es-http:9200
+          es() { curl -sS --fail-with-body --cacert /es-ca/ca.crt -u "elastic:$ELASTIC_PASSWORD" -H 'Content-Type: application/json' "$@"; }
+          until es -o /dev/null "$ES/_cluster/health?wait_for_status=yellow&timeout=30s"; do
+            echo "waiting for Elasticsearch"; sleep 10
+          done
+          put() {
+            for f in "$2"/*.json; do
+              n=$(basename "$f" .json)
+              printf '%s %s: ' "$1" "$n"; es -X PUT "$ES/_security/$1/$n" --data-binary @"$f"; echo
+            done
+          }
+          put role /roles
+          put role_mapping /role-mappings
+        env:
+        # ECK creates this Secret with the Elasticsearch cluster; the pod waits until it exists.
+        - name: ELASTIC_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: es-es-elastic-user
+              key: elastic
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - name: roles
+          mountPath: /roles
+          readOnly: true
+        - name: role-mappings
+          mountPath: /role-mappings
+          readOnly: true
+        - name: es-ca
+          mountPath: /es-ca
+          readOnly: true
+      volumes:
+      - name: roles
+        configMap:
+          name: es-roles
+      - name: role-mappings
+        configMap:
+          name: es-role-mappings
+      # The CA of the Elasticsearch HTTP certificate, created by ECK.
+      - name: es-ca
+        secret:
+          secretName: es-es-http-certs-public
+          items:
+          - key: ca.crt
+            path: ca.crt

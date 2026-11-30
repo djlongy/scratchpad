@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "roles": ["viewer"],
+  "rules": {"all": [{"field": {"realm.name": "oidc1"}}, {"field": {"groups": "es-viewers"}}]}
+}

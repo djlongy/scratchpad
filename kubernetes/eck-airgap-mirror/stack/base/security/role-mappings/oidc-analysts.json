@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "roles": ["editor"],
+  "rules": {"all": [{"field": {"realm.name": "oidc1"}}, {"field": {"groups": "es-analysts"}}]}
+}

@@ -11,6 +11,11 @@ spec:
     name: es
   packageRegistryRef:
     name: registry
+  # Fixed encryption keys in the Kibana keystore. Without them ECK generates random keys
+  # into a Secret it deletes with the Kibana resource, and a rebuilt Kibana cannot decrypt
+  # saved objects such as the Fleet message signing key pair.
+  secureSettings:
+  - secretName: kibana-encryption-keys
   config:
     server.publicBaseUrl: https://kibana.example.com
     telemetry.enabled: false
@@ -22,8 +27,13 @@ spec:
         description: Log in with Keycloak
       basic.basic1:
         order: 1
-    xpack.fleet.agents.fleet_server.hosts:
-    - https://fleet.example.com
+    # The Fleet Server URL that agents enrol against (the fleet Ingress).
+    xpack.fleet.fleetServerHosts:
+    - id: eck-fleet-server-host
+      name: ECK Fleet Server
+      is_default: true
+      host_urls:
+      - https://fleet.example.com
     xpack.fleet.packages:
     - name: system
       version: 3.5.0
@@ -67,6 +77,7 @@ spec:
       advanced_settings:
         agent_monitoring_runtime_experimental: process
     xpack.productDocBase.artifactRepositoryUrl: https://files.elastic.svc:8443/kb
+    # The default output for agent data and monitoring; replaces Fleet's http://localhost:9200 default.
     xpack.fleet.outputs:
     - id: eck-elasticsearch
       name: ECK Elasticsearch
