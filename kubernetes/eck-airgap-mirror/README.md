@@ -24,7 +24,7 @@ available inside the disconnected environment.
 
 The evaluation trial belongs to the new Elasticsearch cluster. The shared ECK operator
 licence stays unchanged. OIDC authentication uses Keycloak; Keycloak groups map to
-roles through the native role mappings in `stack/base/security/role-mappings/`.
+roles through the StackConfigPolicy in `stack/base/stack-config-policy.yaml`.
 
 ## Expected result
 

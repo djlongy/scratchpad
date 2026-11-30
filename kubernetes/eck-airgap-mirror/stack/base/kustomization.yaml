@@ -11,25 +11,13 @@ resources:
 - networkpolicy.yaml
 - files.yaml
 - certificates.yaml
-- security-bootstrap.yaml
+- stack-config-policy.yaml
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:
 - name: files-nginx
   files:
   - default.conf=nginx.conf
-# Custom roles and OIDC role mappings, applied by security-bootstrap.yaml.
-- name: es-roles
-  files:
-  - security/roles/logs-read.json
-  - security/roles/infrastructure_admin.json
-- name: es-role-mappings
-  files:
-  - security/role-mappings/oidc-admins.json
-  - security/role-mappings/oidc-infrastructure-admins.json
-  - security/role-mappings/oidc-analysts.json
-  - security/role-mappings/oidc-viewers.json
-  - security/role-mappings/oidc-log-readers.json
 # secrets/ is gitignored; see README.md for each file.
 secretGenerator:
 - name: corp-ca

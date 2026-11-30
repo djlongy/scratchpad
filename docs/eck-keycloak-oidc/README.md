@@ -268,13 +268,12 @@ reloads it. Repeat the Secret apply command after editing permissions. File-defi
 roles cannot be viewed or edited through the role-management API or UI. Kibana must
 start and register its application privileges before its feature permissions take effect.
 
-### Roles and group mappings without an ECK operator licence
+### Combined stack
 
 The [combined Kustomize stack](../../kubernetes/eck-airgap-mirror/stack/README.md)
-does not use `spec.auth.roles` or `StackConfigPolicy`. A Job PUTs the roles and the OIDC
-group mappings through the Elasticsearch security API (`_security/role`,
-`_security/role_mapping`). They are native objects: visible and editable in Kibana, and
-they need no ECK Enterprise licence. The OIDC realm must not set `authorization_realms`,
+declares the same roles and group mappings in one `StackConfigPolicy`
+(`stack/base/stack-config-policy.yaml`). Its `overlays/trial` also starts the ECK
+Enterprise trial on the operator. The OIDC realm must not set `authorization_realms`,
 because delegated authorization skips role mappings.
 
 ### OIDC group mappings

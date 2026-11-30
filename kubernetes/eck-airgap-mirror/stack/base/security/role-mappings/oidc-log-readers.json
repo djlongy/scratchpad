@@ -1,5 +1,0 @@
-{
-  "enabled": true,
-  "roles": ["logs-read"],
-  "rules": {"all": [{"field": {"realm.name": "oidc1"}}, {"field": {"groups": "es-log-readers"}}]}
-}
