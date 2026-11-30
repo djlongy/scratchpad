@@ -23,8 +23,8 @@ available inside the disconnected environment.
 4. Open your configured Kibana hostname and choose Keycloak.
 
 The evaluation trial belongs to the new Elasticsearch cluster. The shared ECK operator
-licence stays unchanged. OIDC authentication uses Keycloak; authorization uses the
-file-realm immutable-subject allowlist and role assignments in `stack/base/users_roles`.
+licence stays unchanged. OIDC authentication uses Keycloak; Keycloak groups map to
+roles through the StackConfigPolicy in `stack/base/stack-config-policy.yaml`.
 
 ## Expected result
 

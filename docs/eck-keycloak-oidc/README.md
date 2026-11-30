@@ -268,17 +268,13 @@ reloads it. Repeat the Secret apply command after editing permissions. File-defi
 roles cannot be viewed or edited through the role-management API or UI. Kibana must
 start and register its application privileges before its feature permissions take effect.
 
-### File-based authorization without an ECK operator trial
+### Combined stack
 
 The [combined Kustomize stack](../../kubernetes/eck-airgap-mirror/stack/README.md)
-uses `authorization_realms: [file1]` on its OIDC realm. Keycloak authenticates the
-user; Elasticsearch maps the immutable OIDC `sub` claim to the imported file realm and
-uses `users_roles` for authorization. This uses the cluster's OIDC-capable licence
-or trial without enabling an Enterprise trial on the shared ECK operator.
-
-This is immutable-subject authorization. It does not evaluate Keycloak group mappings;
-configure the group-policy path below only when group-based authorization is intended,
-and remove delegated authorization when switching to realm role mappings.
+declares the same roles and group mappings in one `StackConfigPolicy`
+(`stack/base/stack-config-policy.yaml`). Its `overlays/trial` also starts the ECK
+Enterprise trial on the operator. The OIDC realm must not set `authorization_realms`,
+because delegated authorization skips role mappings.
 
 ### OIDC group mappings
 

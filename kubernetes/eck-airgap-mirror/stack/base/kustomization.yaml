@@ -9,33 +9,27 @@ resources:
 - fleet-server.yaml
 - ingress.yaml
 - networkpolicy.yaml
-- ../../../../docs/eck-keycloak-oidc
 - files.yaml
 - certificates.yaml
-secretGenerator:
-- name: corp-ca
-  files:
-  - ca.crt=secrets/ca.crt
-  options:
-    disableNameSuffixHash: true
-- name: es-oidc-secure-settings
-  envs:
-  - secrets/oidc.env
-  options:
-    disableNameSuffixHash: true
-- name: registry-pull
-  type: kubernetes.io/dockerconfigjson
-  files:
-  - .dockerconfigjson=secrets/dockerconfig.json
-  options:
-    disableNameSuffixHash: true
-- name: oidc-authorizations
-  files:
-  - users=secrets/users
-  - users_roles
-  options:
-    disableNameSuffixHash: true
+- stack-config-policy.yaml
+generatorOptions:
+  disableNameSuffixHash: true
 configMapGenerator:
 - name: files-nginx
   files:
   - default.conf=nginx.conf
+# secrets/ is gitignored; see README.md for each file.
+secretGenerator:
+- name: corp-ca
+  files:
+  - ca.crt=secrets/ca.crt
+- name: es-oidc-secure-settings
+  envs:
+  - secrets/oidc.env
+- name: kibana-encryption-keys
+  envs:
+  - secrets/kibana.env
+- name: registry-pull
+  type: kubernetes.io/dockerconfigjson
+  files:
+  - .dockerconfigjson=secrets/dockerconfig.json

@@ -41,3 +41,14 @@ spec:
     ports:
     - protocol: TCP
       port: 443
+  # Kibana and agents reach Fleet Server through its Ingress URL.
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: ingress-nginx
+    ports:
+    - protocol: TCP
+      port: 443

@@ -8,11 +8,6 @@ metadata:
 spec:
   version: 9.5.2
   image: docker.elastic.co/elasticsearch/elasticsearch:9.5.2@sha256:9c1e1afc2bda921b35025e21c72ec6e392266995aa35ad6a47887363592718be
-  auth:
-    roles:
-    - secretName: es-custom-roles
-    fileRealm:
-    - secretName: oidc-authorizations
   secureSettings:
   - secretName: es-oidc-secure-settings
   nodeSets:
@@ -36,14 +31,14 @@ spec:
         op.userinfo_endpoint: https://sso.example.com/realms/corp/protocol/openid-connect/userinfo
         op.endsession_endpoint: https://sso.example.com/realms/corp/protocol/openid-connect/logout
         op.jwkset_path: https://sso.example.com/realms/corp/protocol/openid-connect/certs
-        claims.principal: sub
+        # The Elasticsearch user name; role mappings match on groups, not on this.
+        claims.principal: preferred_username
+        # Feeds the role mappings in security/role-mappings/.
         claims.groups: groups
         claims.mail: email
         claims.name: name
         ssl.certificate_authorities:
         - /usr/share/elasticsearch/config/corp-ca/ca.crt
-        authorization_realms:
-        - file1
       ingest.geoip.downloader.endpoint: https://files.elastic.svc:8443/geoip/overview.json
       xpack.ml.model_repository: https://files.elastic.svc:8443/models
       xpack.ml.max_machine_memory_percent: 60

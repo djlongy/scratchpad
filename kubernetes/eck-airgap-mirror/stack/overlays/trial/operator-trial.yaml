@@ -1,0 +1,14 @@
+# Starts the 30-day ECK Enterprise trial on the shared operator, which enables
+# StackConfigPolicy. A trial starts once per operator; never delete this Secret, ECK
+# writes the trial state into it. Production uses an Enterprise licence Secret instead.
+# ECK also starts the Elasticsearch trial on every other cluster this operator manages
+# that never used one. Use a dedicated or disposable operator if that matters.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: eck-trial-license
+  namespace: elastic-system
+  labels:
+    license.k8s.elastic.co/type: enterprise_trial
+  annotations:
+    elastic.co/eula: accepted
