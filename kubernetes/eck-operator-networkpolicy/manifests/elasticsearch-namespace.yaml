@@ -1,0 +1,47 @@
+# Apply in the namespace that holds the Elasticsearch cluster.
+# Needed when that namespace has a default-deny ingress policy.
+---
+# Elasticsearch nodes talk to each other (HTTP and transport).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: es-node-to-node
+  namespace: elastic
+spec:
+  podSelector:
+    matchLabels:
+      common.k8s.elastic.co/type: elasticsearch
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              common.k8s.elastic.co/type: elasticsearch
+      ports:
+        - {port: 9200, protocol: TCP}
+        - {port: 9300, protocol: TCP}
+---
+# The ECK operator reaches the Elasticsearch HTTP port (health, license, settings).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-eck-operator
+  namespace: elastic
+spec:
+  podSelector:
+    matchLabels:
+      common.k8s.elastic.co/type: elasticsearch
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: elastic-system
+          podSelector:
+            matchLabels:
+              # Helm chart label. The all-in-one YAML install labels the pod
+              # control-plane: elastic-operator instead: check with
+              # kubectl -n elastic-system get pods --show-labels
+              app.kubernetes.io/name: elastic-operator
+      ports:
+        - {port: 9200, protocol: TCP}

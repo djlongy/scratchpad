@@ -1,0 +1,42 @@
+# Apply in the ECK operator namespace.
+# Needed only when that namespace restricts egress. It replaces a plain
+# default-deny egress policy: it allows DNS, the API server and Elasticsearch HTTP.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: eck-operator-egress
+  namespace: elastic-system
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: elastic-operator
+  policyTypes: [Egress]
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    # Kubernetes API server. Use the endpoint address and port, not the
+    # ClusterIP: kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.10/32
+      ports:
+        - {port: 6443, protocol: TCP}
+    # Elasticsearch HTTP in every namespace the operator manages
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: elastic
+          podSelector:
+            matchLabels:
+              common.k8s.elastic.co/type: elasticsearch
+      ports:
+        - {port: 9200, protocol: TCP}
