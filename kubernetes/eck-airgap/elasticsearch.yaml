@@ -1,0 +1,155 @@
+apiVersion: elasticsearch.k8s.elastic.co/v1
+kind: Elasticsearch
+metadata:
+  name: elastic
+  namespace: elastic-stack
+  labels:
+    # Selects this cluster for stack-config-policy.yaml.
+    stack-config: elastic-stack
+  annotations:
+    # ECK 3.5.0 can call _license/start_basic in the seconds after a restart, before it
+    # has observed the cluster, which ends a trial for good. The operator trial Secret
+    # (00-bootstrap) prevents it; a 1 s observer (default 10 s) narrows the window as a
+    # second guard. Not "0s": that stops the periodic observer, and the resource's health
+    # then stays stale (red on a green cluster) until something triggers a reconcile.
+    eck.k8s.elastic.co/es-observer-interval: "1s"
+spec:
+  version: 9.5.2
+  image: docker.elastic.co/elasticsearch/elasticsearch:9.5.2
+  # Keep the PVCs when this resource is deleted, so `kubectl delete -f` then
+  # `kubectl apply -f` brings back the same data, license and saved objects.
+  volumeClaimDeletePolicy: DeleteOnScaledownOnly
+  # No license setting anywhere in this file: the ECK Enterprise trial (00-bootstrap)
+  # makes the operator start the Elasticsearch trial and keep it.
+  secureSettings:
+  - secretName: elasticsearch-oidc
+  # HTTP certificate from your issuer (certificates.yaml) instead of ECK's own CA.
+  http:
+    tls:
+      certificate:
+        secretName: elasticsearch-http-tls
+  # Self-monitoring: Metricbeat and Filebeat sidecars ship to this cluster. Their images
+  # come from the operator's container-registry setting (README, air gap).
+  monitoring:
+    metrics:
+      elasticsearchRefs:
+      - name: elastic
+    logs:
+      elasticsearchRefs:
+      - name: elastic
+  nodeSets:
+  - name: master
+    count: 3
+    config:
+      node.roles: [master]
+      # Every node set merges this block (`<<: *common`): realm settings must be the
+      # same on every node.
+      <<: &common
+        # Air gap: no download from geoip.elastic.co.
+        ingest.geoip.downloader.enabled: false
+        # Air gap: where ML model files (ELSER) are downloaded from, the content
+        # Service from content.yaml. Every master-eligible node must reach it. An HTTPS
+        # mirror works too: it is trusted through the JVM truststore (ES_JAVA_OPTS).
+        xpack.ml.model_repository: http://elastic-content.elastic-stack.svc:8080/models
+        xpack.security.authc.realms.oidc.oidc1:
+          # After the file and native realms, so the elastic user keeps working.
+          order: 2
+          rp.client_id: elastic-stack
+          rp.response_type: code
+          rp.requested_scopes: [openid, profile, email]
+          rp.redirect_uri: https://kibana.example.com/api/security/oidc/callback
+          rp.post_logout_redirect_uri: https://kibana.example.com/security/logged_out
+          op.issuer: https://keycloak.example.com/realms/example
+          op.authorization_endpoint: https://keycloak.example.com/realms/example/protocol/openid-connect/auth
+          op.token_endpoint: https://keycloak.example.com/realms/example/protocol/openid-connect/token
+          op.userinfo_endpoint: https://keycloak.example.com/realms/example/protocol/openid-connect/userinfo
+          op.endsession_endpoint: https://keycloak.example.com/realms/example/protocol/openid-connect/logout
+          op.jwkset_path: https://keycloak.example.com/realms/example/protocol/openid-connect/certs
+          claims.principal: preferred_username
+          # The role mappings in stack-config-policy.yaml match on this claim.
+          claims.groups: groups
+          claims.mail: email
+          claims.name: name
+          # trust-bundle.yaml, mounted below: trusts the identity provider's certificate.
+          ssl.certificate_authorities: [/usr/share/elasticsearch/config/root-ca/ca.crt]
+    podTemplate:
+      spec:
+        containers:
+        - name: elasticsearch
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {memory: 2Gi}
+          env: &es-env
+          # The JVM truststore from trust-bundle.yaml (your root CA), used by HTTPS
+          # clients that take the JVM defaults, such as the ML model download.
+          - name: ES_JAVA_OPTS
+            value: >-
+              -Djavax.net.ssl.trustStore=/usr/share/elasticsearch/config/root-ca/truststore.p12
+              -Djavax.net.ssl.trustStoreType=PKCS12
+              -Djavax.net.ssl.trustStorePassword=changeit
+          volumeMounts:
+          - &root-ca-mount
+            name: root-ca
+            mountPath: /usr/share/elasticsearch/config/root-ca
+            readOnly: true
+        volumes:
+        - &root-ca-volume
+          name: root-ca
+          configMap:
+            name: elastic-stack-root-ca
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
+  - name: data
+    count: 2
+    config:
+      node.roles: [data, ingest, transform, remote_cluster_client]
+      <<: *common
+    podTemplate:
+      spec:
+        containers:
+        - name: elasticsearch
+          resources:
+            requests: {cpu: "1", memory: 4Gi}
+            limits: {memory: 4Gi}
+          env: *es-env
+          volumeMounts: [*root-ca-mount]
+        volumes: [*root-ca-volume]
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 50Gi
+  - name: ml
+    count: 1
+    config:
+      node.roles: [ml, remote_cluster_client]
+      <<: *common
+    podTemplate:
+      spec:
+        containers:
+        - name: elasticsearch
+          # 8Gi: ELSER, which the Agent Builder documentation install deploys, does
+          # not start on a 4Gi ML node (about 1.1gb left for ML after the heap).
+          resources:
+            requests: {cpu: "1", memory: 8Gi}
+            limits: {memory: 8Gi}
+          env: *es-env
+          volumeMounts: [*root-ca-mount]
+        volumes: [*root-ca-volume]
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi

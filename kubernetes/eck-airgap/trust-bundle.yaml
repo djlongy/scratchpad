@@ -1,0 +1,36 @@
+# Your root CA chain, distributed by trust-manager (cert-manager's trust distribution
+# tool) into a ConfigMap `elastic-stack-root-ca` in the namespace, in two forms:
+# - ca.crt (PEM): Elasticsearch trusts the identity provider with it (OIDC realm
+#   ssl.certificate_authorities).
+# - truststore.p12: the JVM truststore of Elasticsearch (ES_JAVA_OPTS), for HTTPS
+#   downloads that use the JVM defaults, such as the ML model repository.
+# useDefaultCAs: false keeps both forms to your CA only, for an air gap: the JVM then
+# trusts no public CA. Set it to true to add the public CA list as well (needs
+# trust-manager's default CA package, Helm value defaultPackage.enabled, and its image
+# quay.io/jetstack/trust-pkg-debian-trixie mirrored).
+# Your root CA comes from a ConfigMap in trust-manager's trust namespace
+# (app.trust.namespace, cert-manager by default): trust-manager reads source
+# ConfigMaps only there. Set name and key to yours (add intermediates your servers
+# do not send).
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: elastic-stack-root-ca
+spec:
+  sources:
+  - useDefaultCAs: false
+  - configMap:
+      name: root-ca
+      key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    additionalFormats:
+      pkcs12:
+        key: truststore.p12
+        # Public certificates only; the password just satisfies the format.
+        password: changeit
+        profile: Modern2023
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: elastic-stack

@@ -1,0 +1,106 @@
+# What people and agents connect to. cert-manager issues each certificate from your
+# ClusterIssuer, so clients trust it through your root CA. Inside the cluster ECK keeps
+# its own CA and wires it into Kibana, Fleet Server and the EPR itself.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kibana
+  namespace: elastic-stack
+  annotations:
+    cert-manager.io/cluster-issuer: internal-ca
+    nginx.ingress.kubernetes.io/backend-protocol: HTTPS
+    nginx.ingress.kubernetes.io/proxy-buffer-size: 16k
+    # Verify the backend (certificates.yaml) against the CA ECK publishes for it.
+    nginx.ingress.kubernetes.io/proxy-ssl-verify: "on"
+    nginx.ingress.kubernetes.io/proxy-ssl-secret: elastic-stack/kibana-kb-http-certs-public
+    nginx.ingress.kubernetes.io/proxy-ssl-name: kibana-kb-http.elastic-stack.svc
+    nginx.ingress.kubernetes.io/proxy-ssl-server-name: "on"
+    # The backend sends its certificate and the issuing CA; the trust anchor is the root.
+    nginx.ingress.kubernetes.io/proxy-ssl-verify-depth: "2"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts: [kibana.example.com]
+    secretName: kibana-ingress-tls
+  rules:
+  - host: kibana.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: kibana-kb-http
+            port:
+              number: 5601
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: fleet-server
+  namespace: elastic-stack
+  annotations:
+    cert-manager.io/cluster-issuer: internal-ca
+    nginx.ingress.kubernetes.io/backend-protocol: HTTPS
+    # Agent check-ins are long polls (up to 5 minutes); the 60 s default cuts them.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+    # Verify the backend (certificates.yaml) against the CA ECK publishes for it.
+    nginx.ingress.kubernetes.io/proxy-ssl-verify: "on"
+    nginx.ingress.kubernetes.io/proxy-ssl-secret: elastic-stack/fleet-server-agent-http-certs-public
+    nginx.ingress.kubernetes.io/proxy-ssl-name: fleet-server-agent-http.elastic-stack.svc
+    nginx.ingress.kubernetes.io/proxy-ssl-server-name: "on"
+    # The backend sends its certificate and the issuing CA; the trust anchor is the root.
+    nginx.ingress.kubernetes.io/proxy-ssl-verify-depth: "2"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts: [fleet.example.com]
+    secretName: fleet-server-ingress-tls
+  rules:
+  - host: fleet.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: fleet-server-agent-http
+            port:
+              number: 8220
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: elasticsearch
+  namespace: elastic-stack
+  annotations:
+    cert-manager.io/cluster-issuer: internal-ca
+    nginx.ingress.kubernetes.io/backend-protocol: HTTPS
+    # Agent bulk requests.
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    # The whole Elasticsearch API is published here. Limit it to the agent and user
+    # networks with nginx.ingress.kubernetes.io/whitelist-source-range if you can.
+    # Verify the backend (certificates.yaml) against the CA ECK publishes for it.
+    nginx.ingress.kubernetes.io/proxy-ssl-verify: "on"
+    nginx.ingress.kubernetes.io/proxy-ssl-secret: elastic-stack/elastic-es-http-certs-public
+    nginx.ingress.kubernetes.io/proxy-ssl-name: elastic-es-http.elastic-stack.svc
+    nginx.ingress.kubernetes.io/proxy-ssl-server-name: "on"
+    # The backend sends its certificate and the issuing CA; the trust anchor is the root.
+    nginx.ingress.kubernetes.io/proxy-ssl-verify-depth: "2"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts: [elasticsearch.example.com]
+    secretName: elasticsearch-ingress-tls
+  rules:
+  - host: elasticsearch.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: elastic-es-http
+            port:
+              number: 9200

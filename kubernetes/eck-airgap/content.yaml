@@ -1,0 +1,67 @@
+# Air-gap content: Kibana product docs, Security Labs and ML models (ELSER), served
+# in the namespace by the image that content-image/ builds. Elasticsearch reads the
+# models (xpack.ml.model_repository), Kibana the docs
+# (xpack.productDocBase.artifactRepositoryUrl). Plain HTTP inside the namespace: the
+# files are public, the image pins them by digest, and Elasticsearch checks each
+# model's sha256. To refresh, build a new tag and change the image here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elastic-content
+  namespace: elastic-stack
+  labels:
+    app.kubernetes.io/name: elastic-content
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: elastic-content
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: elastic-content
+    spec:
+      automountServiceAccountToken: false
+      # Credentials for a private registry (kubectl create secret docker-registry
+      # registry-pull ...). Without the Secret, pulls go anonymous.
+      imagePullSecrets:
+      - name: registry-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: content
+        image: registry.example.com/elastic/elastic-content:9.5-20261211
+        ports:
+        - {name: http, containerPort: 8080}
+        readinessProbe:
+          httpGet: {path: /healthz, port: http}
+        livenessProbe:
+          httpGet: {path: /healthz, port: http}
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {memory: 128Mi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - {name: tmp, mountPath: /tmp}
+      volumes:
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: elastic-content
+  namespace: elastic-stack
+spec:
+  selector:
+    app.kubernetes.io/name: elastic-content
+  ports:
+  - {name: http, port: 8080, targetPort: http}

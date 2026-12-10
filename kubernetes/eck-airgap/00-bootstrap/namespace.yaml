@@ -1,0 +1,8 @@
+# Lives in 00-bootstrap so `kubectl delete -f eck-airgap/` (not recursive) never
+# deletes it: deleting the namespace deletes the Elasticsearch PVCs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: elastic-stack
+  labels:
+    pod-security.kubernetes.io/enforce: baseline

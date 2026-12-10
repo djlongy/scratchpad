@@ -1,0 +1,97 @@
+# HTTP certificates for the ECK resources, from your issuer, so every client trusts them
+# through your root CA and a rebuild does not change what clients must trust. ECK uses
+# them through spec.http.tls.certificate.secretName and passes each ca.crt to the
+# resources that connect (Kibana, Fleet Server). cert-manager keeps the Secrets when the
+# Certificates are deleted, so a teardown keeps the same certificates.
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: elasticsearch-http
+  namespace: elastic-stack
+spec:
+  secretName: elasticsearch-http-tls
+  dnsNames:
+  - elastic-es-http
+  - elastic-es-http.elastic-stack
+  - elastic-es-http.elastic-stack.svc
+  - elastic-es-http.elastic-stack.svc.cluster.local
+  usages: [digital signature, key encipherment, server auth]
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    rotationPolicy: Always
+  duration: 720h
+  renewBefore: 240h
+  issuerRef:
+    kind: ClusterIssuer
+    name: internal-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: kibana-http
+  namespace: elastic-stack
+spec:
+  secretName: kibana-http-tls
+  dnsNames:
+  - kibana-kb-http
+  - kibana-kb-http.elastic-stack
+  - kibana-kb-http.elastic-stack.svc
+  - kibana-kb-http.elastic-stack.svc.cluster.local
+  usages: [digital signature, key encipherment, server auth]
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    rotationPolicy: Always
+  duration: 720h
+  renewBefore: 240h
+  issuerRef:
+    kind: ClusterIssuer
+    name: internal-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: fleet-server-http
+  namespace: elastic-stack
+spec:
+  secretName: fleet-server-http-tls
+  dnsNames:
+  - fleet-server-agent-http
+  - fleet-server-agent-http.elastic-stack
+  - fleet-server-agent-http.elastic-stack.svc
+  - fleet-server-agent-http.elastic-stack.svc.cluster.local
+  usages: [digital signature, key encipherment, server auth]
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    rotationPolicy: Always
+  duration: 720h
+  renewBefore: 240h
+  issuerRef:
+    kind: ClusterIssuer
+    name: internal-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: epr-http
+  namespace: elastic-stack
+spec:
+  secretName: epr-http-tls
+  dnsNames:
+  - epr-epr-http
+  - epr-epr-http.elastic-stack
+  - epr-epr-http.elastic-stack.svc
+  - epr-epr-http.elastic-stack.svc.cluster.local
+  usages: [digital signature, key encipherment, server auth]
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    rotationPolicy: Always
+  duration: 720h
+  renewBefore: 240h
+  issuerRef:
+    kind: ClusterIssuer
+    name: internal-ca

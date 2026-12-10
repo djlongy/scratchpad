@@ -1,0 +1,114 @@
+# Default deny for the namespace, then only what the stack needs. Change the
+# namespace and pod labels of the operator, the ingress controller and DNS, and the
+# identity provider address, to match your cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: elastic-stack
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Pods in this namespace talk to each other: Elasticsearch transport and HTTP, Kibana to
+# Elasticsearch and the EPR, Fleet Server to Elasticsearch and Kibana, the monitoring
+# sidecars to Elasticsearch.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+  namespace: elastic-stack
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - podSelector: {}
+  egress:
+  - to:
+    - podSelector: {}
+---
+# The ECK operator calls Elasticsearch (cluster health, licence, settings, users,
+# role mappings from the StackConfigPolicy) and Kibana (Fleet setup and enrolment tokens
+# for Fleet Server). Without this the operator cannot observe the cluster: a restarted
+# Elasticsearch pod never turns Ready and the resource stays unknown.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-eck-operator
+  namespace: elastic-stack
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: elastic-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: elastic-operator
+    ports:
+    - {protocol: TCP, port: 9200}
+    - {protocol: TCP, port: 5601}
+---
+# The ingress controller reaches Kibana, Fleet Server and Elasticsearch (ingress.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-controller
+  namespace: elastic-stack
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: ingress-nginx
+    ports:
+    - {protocol: TCP, port: 5601}
+    - {protocol: TCP, port: 8220}
+    - {protocol: TCP, port: 9200}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: elastic-stack
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - {protocol: UDP, port: 53}
+    - {protocol: TCP, port: 53}
+---
+# Elasticsearch fetches the OIDC token, user info and signing keys from the identity
+# provider.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-identity-provider
+  namespace: elastic-stack
+spec:
+  podSelector:
+    matchLabels:
+      common.k8s.elastic.co/type: elasticsearch
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - ipBlock:
+        cidr: 192.0.2.10/32
+    ports:
+    - {protocol: TCP, port: 443}

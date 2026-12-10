@@ -1,0 +1,25 @@
+# Elastic Package Registry for Fleet in an air gap. Kibana reaches it through
+# packageRegistryRef (kibana.yaml); ECK issues and wires its TLS certificate.
+# The `lite` image holds the commonly used integrations; use `distribution:<version>`
+# for all of them (much larger).
+apiVersion: packageregistry.k8s.elastic.co/v1alpha1
+kind: PackageRegistry
+metadata:
+  name: epr
+  namespace: elastic-stack
+spec:
+  version: 9.5.2
+  image: docker.elastic.co/package-registry/distribution:lite-9.5.2
+  count: 1
+  # HTTP certificate from your issuer (certificates.yaml).
+  http:
+    tls:
+      certificate:
+        secretName: epr-http-tls
+  podTemplate:
+    spec:
+      containers:
+      - name: package-registry
+        resources:
+          requests: {cpu: 200m, memory: 1Gi}
+          limits: {memory: 2Gi}

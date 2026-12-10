@@ -1,0 +1,54 @@
+apiVersion: agent.k8s.elastic.co/v1alpha1
+kind: Agent
+metadata:
+  name: fleet-server
+  namespace: elastic-stack
+spec:
+  version: 9.5.2
+  image: docker.elastic.co/elastic-agent/elastic-agent:9.5.2
+  mode: fleet
+  fleetServerEnabled: true
+  # Preconfigured in kibana.yaml (xpack.fleet.agentPolicies).
+  policyID: fleet-server
+  kibanaRef:
+    name: kibana
+  elasticsearchRefs:
+  - name: elastic
+  # HTTP certificate from your issuer (certificates.yaml).
+  http:
+    tls:
+      certificate:
+        secretName: fleet-server-http-tls
+  # One stable pod (fleet-server-agent-0) whose agent state lives on the PVC below, so a
+  # restart, rollout or node move keeps the same agent in Fleet.
+  statefulSet:
+    replicas: 1
+    podTemplate:
+      spec:
+        containers:
+        - name: agent
+          resources:
+            requests: {cpu: 200m, memory: 1Gi}
+            limits: {memory: 1Gi}
+        # Replaces ECK's default hostPath agent-data, which Pod Security "baseline"
+        # refuses.
+        volumes:
+        - name: agent-data
+          persistentVolumeClaim:
+            claimName: fleet-server-agent-data
+---
+# A plain PVC, not a volumeClaimTemplate, so `kubectl delete -f` removes it with the
+# Agent. The state holds the service account token ECK issues for Fleet Server, and ECK
+# issues a new one after a teardown: a kept state then fails with 401 from
+# Elasticsearch. A rebuild therefore enrols a fresh agent; unenroll_timeout on the policy
+# (kibana.yaml) removes the old entry.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fleet-server-agent-data
+  namespace: elastic-stack
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi

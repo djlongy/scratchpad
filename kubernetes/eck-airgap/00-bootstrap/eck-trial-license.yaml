@@ -1,0 +1,15 @@
+# Starts the 30-day ECK Enterprise trial on the operator. It enables StackConfigPolicy
+# and makes ECK start and keep the Elasticsearch trial on every cluster it manages.
+# ECK writes the trial state into this Secret and into `trial-status` in the operator
+# namespace. Never delete either: a trial starts once per operator, and without this
+# Secret the next Elasticsearch restart can drop the cluster to basic (ECK 3.5.0).
+# Set the namespace to the one the operator runs in.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: eck-trial-license
+  namespace: elastic-system
+  labels:
+    license.k8s.elastic.co/type: enterprise_trial
+  annotations:
+    elastic.co/eula: accepted

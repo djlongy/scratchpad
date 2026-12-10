@@ -1,0 +1,130 @@
+apiVersion: kibana.k8s.elastic.co/v1
+kind: Kibana
+metadata:
+  name: kibana
+  namespace: elastic-stack
+spec:
+  version: 9.5.2
+  image: docker.elastic.co/kibana/kibana:9.5.2
+  count: 1
+  elasticsearchRef:
+    name: elastic
+  # ECK sets xpack.fleet.registryUrl and the registry's CA from this reference.
+  packageRegistryRef:
+    name: epr
+  # Fixed encryption keys (00-bootstrap/secrets.yaml) in the Kibana keystore, which wins
+  # over the random keys ECK generates. Keeps the Fleet message signing key pair and
+  # every other encrypted saved object readable after Kibana is deleted and re-created.
+  secureSettings:
+  - secretName: kibana-encryption-keys
+  # HTTP certificate from your issuer (certificates.yaml).
+  http:
+    tls:
+      certificate:
+        secretName: kibana-http-tls
+  monitoring:
+    metrics:
+      elasticsearchRefs:
+      - name: elastic
+    logs:
+      elasticsearchRefs:
+      - name: elastic
+  config:
+    server.publicBaseUrl: https://kibana.example.com
+    # Air gap: nothing reaches out to elastic.co.
+    telemetry.optIn: false
+    telemetry.allowChangingOptInStatus: false
+    newsfeed.enabled: false
+    map.includeElasticMapsService: false
+    xpack.fleet.isAirGapped: true
+    # Air gap: Agent Builder documentation (Elastic docs, Security Labs) from the
+    # content Service in content.yaml instead of the Elastic CDN.
+    xpack.productDocBase.artifactRepositoryUrl: http://elastic-content.elastic-stack.svc:8080/kb
+    xpack.security.authc.providers:
+      oidc.oidc1:
+        order: 0
+        realm: oidc1
+        description: Log in with SSO
+      # Break-glass login for the elastic user (Secret elastic-es-elastic-user).
+      basic.basic1:
+        order: 1
+    # Fleet, preconfigured so Fleet works on the first start with no clicks. Kibana
+    # applies these on every start and shows them as managed.
+    xpack.fleet.packages:
+    - name: fleet_server
+      version: latest
+    - name: system
+      version: latest
+    - name: elastic_agent
+      version: latest
+    # The URL agents enrol against (ingress.yaml).
+    xpack.fleet.fleetServerHosts:
+    - id: fleet-server
+      name: Fleet Server
+      is_default: true
+      host_urls: [https://fleet.example.com]
+    xpack.fleet.outputs:
+    # Default output for agents outside the cluster: the Elasticsearch ingress, whose
+    # certificate cert-manager issues. Agent hosts trust it through the root CA in
+    # their operating system trust store.
+    - id: elasticsearch-external
+      name: Elasticsearch (ingress)
+      type: elasticsearch
+      is_default: true
+      is_default_monitoring: true
+      hosts: [https://elasticsearch.example.com]
+    # Fleet Server's own output, inside the cluster. ECK mounts the CA at this path in
+    # the Fleet Server pod.
+    - id: elasticsearch-internal
+      name: Elasticsearch (in cluster)
+      type: elasticsearch
+      hosts: [https://elastic-es-http.elastic-stack.svc:9200]
+      ssl:
+        certificate_authorities:
+        - /mnt/elastic-internal/elasticsearch-association/elastic-stack/elastic/certs/ca.crt
+    # Agent binary download source (air gap): only Fleet-driven agent upgrades use it.
+    # Kibana 9.5.2 cannot preconfigure it (no such key in its Fleet schema); set it once
+    # in Fleet > Settings, it is stored in Elasticsearch and survives a teardown. On a
+    # release that has xpack.fleet.binaryDownloadSource, declare it here (README).
+    xpack.fleet.agentPolicies:
+    - name: Fleet Server
+      id: fleet-server
+      namespace: default
+      is_default_fleet_server: true
+      # A rebuild enrols a new Fleet Server agent (fleet-server.yaml). Mark an entry
+      # inactive (hidden from the Agents list) 10 minutes after its last check-in, then
+      # unenrol it. Fleet 9.5.2 adds a fixed 1 hour grace period before the unenrol runs.
+      # Fleet's unenrol task skips managed policies (is_managed: true) and only acts on
+      # inactive agents (checked in the 9.5.2 source), so both settings are needed.
+      # Kibana still re-applies this preconfigured policy on every start.
+      is_managed: false
+      inactivity_timeout: 600
+      unenroll_timeout: 900
+      monitoring_enabled: [logs, metrics]
+      data_output_id: elasticsearch-internal
+      monitoring_output_id: elasticsearch-internal
+      package_policies:
+      - name: fleet-server
+        id: fleet-server
+        package:
+          name: fleet_server
+    - name: Default
+      id: default
+      namespace: default
+      is_default: true
+      monitoring_enabled: [logs, metrics]
+      package_policies:
+      - name: system
+        id: system
+        package:
+          name: system
+  podTemplate:
+    spec:
+      containers:
+      - name: kibana
+        env:
+        - name: NODE_OPTIONS
+          value: --max-old-space-size=1536
+        resources:
+          requests: {cpu: 500m, memory: 2Gi}
+          limits: {memory: 2Gi}

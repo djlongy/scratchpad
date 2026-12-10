@@ -1,0 +1,37 @@
+# OIDC role mappings, applied by the ECK operator through file-based settings. Needs
+# the ECK Enterprise licence or trial (00-bootstrap/eck-trial-license.yaml).
+# Kibana shows them as read-only under Stack Management > Role Mappings.
+# Each mapping also requires realm oidc1, so a same-named group from another realm
+# grants nothing. Set the group names to your identity provider's groups claim values.
+apiVersion: stackconfigpolicy.k8s.elastic.co/v1alpha1
+kind: StackConfigPolicy
+metadata:
+  name: elastic-stack
+  namespace: elastic-stack
+spec:
+  resourceSelector:
+    matchLabels:
+      stack-config: elastic-stack
+  elasticsearch:
+    securityRoleMappings:
+      elastic-admins:
+        enabled: true
+        roles: [superuser]
+        rules:
+          all:
+          - field: {realm.name: oidc1}
+          - field: {groups: elastic-admins}
+      elastic-editors:
+        enabled: true
+        roles: [editor]
+        rules:
+          all:
+          - field: {realm.name: oidc1}
+          - field: {groups: elastic-editors}
+      elastic-viewers:
+        enabled: true
+        roles: [viewer]
+        rules:
+          all:
+          - field: {realm.name: oidc1}
+          - field: {groups: elastic-viewers}
