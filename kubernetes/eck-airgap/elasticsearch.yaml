@@ -9,10 +9,11 @@ metadata:
   annotations:
     # ECK 3.5.0 can call _license/start_basic in the seconds after a restart, before it
     # has observed the cluster, which ends a trial for good. The operator trial Secret
-    # (00-bootstrap) prevents it; a 1 s observer (default 10 s) narrows the window as a
-    # second guard. Not "0s": that stops the periodic observer, and the resource's health
-    # then stays stale (red on a green cluster) until something triggers a reconcile.
-    eck.k8s.elastic.co/es-observer-interval: "1s"
+    # (00-bootstrap) prevents it, and "0s" (no periodic observer; ECK reads health only
+    # when it reconciles) closes that window as a second guard. The cost is a stale
+    # health (red on a green cluster) until the next reconcile; es-health-nudge.yaml
+    # triggers one every 5 minutes while the resource is not green.
+    eck.k8s.elastic.co/es-observer-interval: "0s"
 spec:
   version: 9.5.2
   image: docker.elastic.co/elasticsearch/elasticsearch:9.5.2

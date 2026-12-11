@@ -1,0 +1,95 @@
+# Refreshes a stale status.health on the Elasticsearch resource. With
+# es-observer-interval "0s" (elasticsearch.yaml) ECK reads cluster health only when it
+# reconciles, so after a restart the resource can stay red on a green cluster, and ECK
+# then allows no Elasticsearch pod evictions, which blocks node drains. Every 5 minutes,
+# while the resource is not green, this adds one annotation to it: a metadata change,
+# so ECK reconciles and re-reads health. No spec change, no restart, and it never
+# touches es-observer-interval. A truly red cluster stays red.
+# Needs the image alpine/k8s (kubectl) mirrored, and API server egress
+# (networkpolicy.yaml, allow-health-nudge-apiserver).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: es-health-nudge
+  namespace: elastic-stack
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: es-health-nudge
+  namespace: elastic-stack
+rules:
+- apiGroups: [elasticsearch.k8s.elastic.co]
+  resources: [elasticsearches]
+  resourceNames: [elastic]
+  verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: es-health-nudge
+  namespace: elastic-stack
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: es-health-nudge}
+subjects:
+- {kind: ServiceAccount, name: es-health-nudge, namespace: elastic-stack}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: es-health-nudge
+  namespace: elastic-stack
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 60
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: es-health-nudge
+        spec:
+          serviceAccountName: es-health-nudge
+          # Same pull Secret as content.yaml, for a mirrored image in a private
+          # registry. Kubelet uses it only for that registry.
+          imagePullSecrets:
+          - name: registry-pull
+          automountServiceAccountToken: true
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+          - name: nudge
+            image: alpine/k8s:1.33.4
+            imagePullPolicy: IfNotPresent
+            env:
+            # kubectl writes its discovery cache under HOME; the root filesystem is
+            # read-only.
+            - {name: HOME, value: /tmp}
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: {drop: [ALL]}
+            resources:
+              requests: {cpu: 5m, memory: 32Mi}
+              limits: {memory: 128Mi}
+            volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            command: ["/bin/sh", "-c"]
+            args:
+            - |
+              set -eu
+              health=$(kubectl -n elastic-stack get elasticsearch elastic -o jsonpath='{.status.health}')
+              if [ "$health" = green ]; then echo "health green, nothing to do"; exit 0; fi
+              echo "health '${health:-none}', nudging ECK to re-read it"
+              kubectl -n elastic-stack annotate elasticsearch elastic --overwrite "reconcile-nudge=$(date +%s)"
+          volumes:
+          - name: tmp
+            emptyDir: {}

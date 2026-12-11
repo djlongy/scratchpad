@@ -112,3 +112,25 @@ spec:
         cidr: 192.0.2.10/32
     ports:
     - {protocol: TCP, port: 443}
+---
+# The es-health-nudge Job reads and annotates the Elasticsearch resource through the
+# Kubernetes API. Set the API server endpoint addresses and port of your cluster:
+#   kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes
+# (not the ClusterIP: the policy sees the endpoint after the Service translation).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-health-nudge-apiserver
+  namespace: elastic-stack
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: es-health-nudge
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - ipBlock: {cidr: 192.0.2.21/32}
+    - ipBlock: {cidr: 192.0.2.22/32}
+    - ipBlock: {cidr: 192.0.2.23/32}
+    ports:
+    - {protocol: TCP, port: 6443}
