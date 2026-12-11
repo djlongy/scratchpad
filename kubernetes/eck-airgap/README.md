@@ -140,13 +140,17 @@ build checks every docs zip against the bucket's MD5 and every model against the
 in its metadata, and fails on a mismatch. nginx serves it unprivileged on port 8080
 (`content.yaml`), read-only root filesystem.
 
-1. Connected host, rootless podman or docker (about 1.3GB, under a minute):
+1. Connected host, rootless podman or docker (about 1.3GB, a few minutes). `build.sh`
+   builds the image, runs it read-only as uid 101, and checks every path and file
+   with `smoke-test.sh`:
 
    ```sh
    cd content-image
-   podman build --platform linux/amd64 --build-arg KIBANA_MINOR=9.5 \
-     -t <registry>/elastic-content:9.5-$(date +%Y%m%d) .
+   IMAGE=<registry>/elastic-content:9.5-$(date +%Y%m%d) PUSH=1 ./build.sh
    ```
+
+   Behind a proxy, export `HTTPS_PROXY` and `NO_PROXY` first. With a registry mirror,
+   set `BASE_IMAGE` to the mirrored copy of the digest the Containerfile pins.
 
 2. Move the image into the air gap like any other image, set it in `content.yaml`, apply.
 3. Kibana, Agent Builder, Documentation: install "Elastic documentation" and "Security
