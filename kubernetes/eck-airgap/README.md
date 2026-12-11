@@ -180,6 +180,31 @@ licence, StackConfigPolicy, Fleet enrolment tokens), the ingress controller to 5
 and 9200, DNS, and Elasticsearch to the identity provider on 443. Without the operator
 rule a restarted Elasticsearch pod never turns Ready.
 
+The operator rule matches `app.kubernetes.io/name: elastic-operator`, the label the Helm
+chart sets. The all-in-one YAML install labels the pod `control-plane: elastic-operator`
+instead; check with `kubectl -n elastic-system get pods --show-labels`.
+
+If the operator namespace also restricts egress, the operator needs a matching egress
+rule there, besides DNS and the API server:
+
+```yaml
+- to:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: elastic-stack
+    podSelector:
+      matchLabels:
+        common.k8s.elastic.co/type: elasticsearch
+  ports:
+  - {protocol: TCP, port: 9200}
+```
+
+For the API server rule, use the endpoint address and port, not the ClusterIP:
+`kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes`.
+
+Restart the operator pod after a policy change to test it. An open keep-alive connection
+survives a new policy, so a block only shows at the next reconnect.
+
 ## Certificates and trust
 
 - `certificates.yaml`: cert-manager issues the HTTP certificates of Elasticsearch,
@@ -242,6 +267,7 @@ straight into the three groups, not into a group nested inside one.
 | Elasticsearch shows red, the cluster is green | ECK health observer stopped (`es-observer-interval: "0s"`) | Keep `"1s"` (see "Trial licence") |
 | Documentation install fails, `no ML nodes with sufficient capacity` | ML node too small for ELSER | 8Gi ML node; stop the failed deployment with `POST _ml/trained_models/.elser-2-elasticsearch/deployment/_stop?force=true`, install again |
 | Kibana logs "Cannot read existing Message Signing Key pair" | Kibana encryption key changed | See "Three common air-gap problems" |
+| `HEALTH unknown`, `PHASE ApplyingChanges`, condition `ElasticsearchIsReachable` False, while `_cluster/health` is green | A NetworkPolicy blocks the operator from Elasticsearch 9200 | Check the operator pod label and any egress policy in the operator namespace (see "NetworkPolicy"), then restart the operator pod |
 | Trial gone after a restart | ECK called `start_basic` before reading the licence | Keep the operator trial Secret; a cluster cannot start a second trial |
 
 | Change | Restarts |
