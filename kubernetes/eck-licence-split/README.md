@@ -21,9 +21,15 @@ elastic/
   basic-example/           a basic cluster (namespace.yaml, elasticsearch.yaml)
   licensed-example/        the licensed cluster, observer "0s" while on trial
 verify.sh                  prints each licence, exits 1 unless segregated
+baseline.sh                records basic clusters (health, licence, pod uids) to diff
+RUNBOOK.md                 full rollout onto existing basic clusters, phase by phase
 ```
 
 ## Roll out
+
+For a rollout onto existing basic clusters follow [RUNBOOK.md](RUNBOOK.md): it adds
+the pre-flight checks, a baseline diff after every phase, rollbacks and the paid
+licence switch. The short version:
 
 Order matters: narrow the existing operator **before** the second one exists, or both
 manage the new namespace. Both releases must use the same chart version: they share
