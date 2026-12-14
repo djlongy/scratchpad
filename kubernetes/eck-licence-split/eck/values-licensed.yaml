@@ -1,0 +1,17 @@
+---
+# Second ECK release "eck-operator-licensed" in elastic-licensed-system, layered on
+# values.yaml (image, resources, securityContext come from there). Only what must
+# differ is set here.
+
+# The elastic-system release owns the CRDs, ClusterRoles and webhook. A second copy
+# would collide (ClusterRole "elastic-operator").
+installCRDs: false
+createClusterScopedResources: false
+webhook:
+  enabled: false
+# The chart refuses storage class validation without cluster-scoped RBAC.
+config:
+  validateStorageClass: false
+
+# Replaces the list from values.yaml. Must never overlap it.
+managedNamespaces: [elastic-licensed]

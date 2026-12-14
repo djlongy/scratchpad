@@ -1,0 +1,14 @@
+---
+# Starts the 30-day ECK Enterprise trial on the licensed operator only. An operator
+# reads licence Secrets from its own namespace, so the basic operator never sees it.
+# Never put this in elastic-system. On paid-licence day, apply the licence Secret
+# from Elastic in this namespace, then delete this one.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: eck-trial-license
+  namespace: elastic-licensed-system
+  labels:
+    license.k8s.elastic.co/type: enterprise_trial
+  annotations:
+    elastic.co/eula: accepted

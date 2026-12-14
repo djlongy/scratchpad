@@ -1,0 +1,17 @@
+---
+# Existing ECK release "eck-operator" in elastic-system: the basic operator.
+# It keeps the CRDs, ClusterRoles and the validating webhook. Add these keys to your
+# existing values.yaml; leave the rest of it as it is.
+
+# Without this list the operator manages every namespace, including the licensed one.
+# A list replaces, never adds: name every basic namespace here.
+managedNamespaces: [elastic-basic]
+
+# The webhook defaults to every namespace. Left that way, this basic operator would
+# judge objects in the licensed namespace by a basic licence. Same list as above.
+webhook:
+  namespaceSelector:
+    matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: In
+      values: [elastic-basic]

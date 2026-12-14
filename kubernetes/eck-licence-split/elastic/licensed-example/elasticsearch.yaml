@@ -1,0 +1,36 @@
+---
+# Example licensed cluster. Managed by the elastic-licensed-system operator, which holds
+# the trial (later the paid licence). Size it for your cluster.
+apiVersion: elasticsearch.k8s.elastic.co/v1
+kind: Elasticsearch
+metadata:
+  name: elastic
+  namespace: elastic-licensed
+  annotations:
+    # ECK 3.5.0 can call _license/start_basic right after an operator restart, before
+    # it has read the cluster, which ends a trial for good. "0s" turns the periodic
+    # health observer off and closes that window. Cost: after a restart the reported
+    # health can lag the real one by about 10 minutes, and drains wait meanwhile.
+    eck.k8s.elastic.co/es-observer-interval: "0s"
+spec:
+  version: 9.5.2
+  nodeSets:
+  - name: default
+    count: 1
+    config:
+      node.store.allow_mmap: false
+    podTemplate:
+      spec:
+        containers:
+        - name: elasticsearch
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {memory: 1Gi}
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi

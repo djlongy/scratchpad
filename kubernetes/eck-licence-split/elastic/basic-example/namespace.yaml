@@ -1,0 +1,6 @@
+---
+# Separate file so deleting the cluster never deletes the namespace and its PVCs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: elastic-basic
