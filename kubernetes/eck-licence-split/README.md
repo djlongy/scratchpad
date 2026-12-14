@@ -21,7 +21,8 @@ elastic/
   basic-example/           a basic cluster (namespace.yaml, elasticsearch.yaml)
   licensed-example/        the licensed cluster, observer "0s" while on trial
 verify.sh                  prints each licence, exits 1 unless segregated
-baseline.sh                records basic clusters (health, licence, pod uids) to diff
+baseline.sh                records basic clusters (health, licence, indexes, pods) to diff
+kind-test.sh               rehearses phases 2 to 5 on kind, proves the basic cluster is untouched
 RUNBOOK.md                 full rollout onto existing basic clusters, phase by phase
 ```
 
