@@ -21,8 +21,7 @@ ECK Enterprise trial. Tested with ECK 3.5.0 and Elastic 9.5.2.
 - Groups `elastic-admins`, `elastic-editors`, `elastic-viewers` in the directory.
 - Mirrored images: `elasticsearch`, `kibana`, `elastic-agent`, `beats/metricbeat`,
   `beats/filebeat` (all `9.5.2`), `package-registry/distribution:lite-9.5.2`, and the
-  content image you build from `content-image/` (see "Docs and models"), and
-  `alpine/k8s:1.33.4` for `es-health-nudge.yaml`.
+  content image you build from `content-image/` (see "Docs and models").
 
 ## What to change
 
@@ -114,9 +113,10 @@ prevent it here: the operator trial Secret, and the
 `eck.k8s.elastic.co/es-observer-interval: "0s"` annotation (no periodic observer, so no
 window). With `"0s"` ECK reads health only when it reconciles, so after a restart the
 resource can show a stale red on a green cluster, and ECK then allows no Elasticsearch
-pod evictions. `es-health-nudge.yaml` triggers a reconcile every 5 minutes while the
-resource is not green. Do not change the annotation on a running cluster with a live
-trial: change it in this file and rebuild. Never delete `eck-trial-license` or `trial-status` in the operator
+pod evictions. ECK reconciles again on its own and the status catches up, about 7
+minutes after the cluster turned green in a test. A node drain in that window waits. Do
+not change the annotation on a running cluster with a live trial: change it in this file
+and rebuild. Never delete `eck-trial-license` or `trial-status` in the operator
 namespace. When the trial ends, apply an Enterprise licence Secret in its place.
 
 ## ML nodes and models
@@ -185,9 +185,8 @@ policies, so the policy has `is_managed: false`. With a Deployment and `emptyDir
 other (this includes Elasticsearch and Kibana to the content server), the ECK operator
 pod to Elasticsearch 9200 and Kibana 5601 (cluster health,
 licence, StackConfigPolicy, Fleet enrolment tokens), the ingress controller to 5601, 8220
-and 9200, DNS, Elasticsearch to the identity provider on 443, and the es-health-nudge Job
-to the API server. Without the operator rule a restarted Elasticsearch pod never turns
-Ready.
+and 9200, DNS, and Elasticsearch to the identity provider on 443. Without the operator
+rule a restarted Elasticsearch pod never turns Ready.
 
 The operator rule matches `app.kubernetes.io/name: elastic-operator`, the label the Helm
 chart sets. The all-in-one YAML install labels the pod `control-plane: elastic-operator`
@@ -273,7 +272,7 @@ straight into the three groups, not into a group nested inside one.
 | Keycloak: "Invalid parameter: redirect_uri" | Client redirect URI differs from `rp.redirect_uri` | Make both `https://<kibana host>/api/security/oidc/callback` |
 | Login works, then "You do not have permission" | No role mapping matched: groups claim missing, full path on, or cached groups | Check the mapper; for a user just added to a group, clear the realm's user cache (`POST /admin/realms/<realm>/clear-user-cache`) and log in again |
 | `PKIX path building failed` in Elasticsearch logs | The OIDC realm does not trust the identity provider's CA | Your root CA ConfigMap must hold the CA that signs Keycloak |
-| Elasticsearch shows red, the cluster is green | With `es-observer-interval: "0s"` ECK reads health only on reconcile | `es-health-nudge.yaml` fixes it within 5 minutes; check its Job logs and the API server egress in `networkpolicy.yaml` |
+| Elasticsearch shows red, the cluster is green | With `es-observer-interval: "0s"` ECK reads health only on reconcile | Wait about 10 minutes: ECK reconciles again on its own |
 | Documentation install fails, `no ML nodes with sufficient capacity` | ML node too small for ELSER | 8Gi ML node; stop the failed deployment with `POST _ml/trained_models/.elser-2-elasticsearch/deployment/_stop?force=true`, install again |
 | Kibana logs "Cannot read existing Message Signing Key pair" | Kibana encryption key changed | See "Three common air-gap problems" |
 | `HEALTH unknown`, `PHASE ApplyingChanges`, condition `ElasticsearchIsReachable` False, while `_cluster/health` is green | A NetworkPolicy blocks the operator from Elasticsearch 9200 | Check the operator pod label and any egress policy in the operator namespace (see "NetworkPolicy"), then restart the operator pod |

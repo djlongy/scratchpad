@@ -11,8 +11,9 @@ metadata:
     # has observed the cluster, which ends a trial for good. The operator trial Secret
     # (00-bootstrap) prevents it, and "0s" (no periodic observer; ECK reads health only
     # when it reconciles) closes that window as a second guard. The cost is a stale
-    # health (red on a green cluster) until the next reconcile; es-health-nudge.yaml
-    # triggers one every 5 minutes while the resource is not green.
+    # health (red on a green cluster) until the next reconcile. ECK reconciles again on
+    # its own: in a test the status turned green about 7 minutes after the cluster did,
+    # with no trigger.
     eck.k8s.elastic.co/es-observer-interval: "0s"
 spec:
   version: 9.5.2
