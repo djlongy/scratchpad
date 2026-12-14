@@ -20,16 +20,15 @@ eck/
 elastic/
   basic-example/           a basic cluster (namespace.yaml, elasticsearch.yaml)
   licensed-example/        the licensed cluster, observer "0s" while on trial
-verify.sh                  prints each licence, exits 1 unless segregated
-baseline.sh                records basic clusters (health, licence, indexes, pods) to diff
-kind-test.sh               rehearses phases 2 to 5 on kind, proves the basic cluster is untouched
-RUNBOOK.md                 full rollout onto existing basic clusters, phase by phase
+RUNBOOK.md                 full rollout onto existing basic clusters, kubectl and helm only
+kind-test.sh               lab only: rehearses phases 2 to 5 on kind, proves the basic cluster is untouched
+verify.sh, baseline.sh     lab only, used by kind-test.sh (RUNBOOK.md does the same by hand)
 ```
 
 ## Roll out
 
 For a rollout onto existing basic clusters follow [RUNBOOK.md](RUNBOOK.md): it adds
-the pre-flight checks, a baseline diff after every phase, rollbacks and the paid
+the pre-flight checks, a snapshot diff after every phase, rollbacks and the paid
 licence switch. The short version:
 
 Order matters: narrow the existing operator **before** the second one exists, or both
@@ -46,14 +45,15 @@ the CRDs.
    `helm upgrade --install eck-operator-licensed elastic/eck-operator --version 3.5.0 -n elastic-licensed-system --create-namespace -f eck/values.yaml -f eck/values-licensed.yaml`
 5. Start the trial: `kubectl apply -f eck/trial-license.yaml`
 6. Create the licensed cluster: `kubectl apply -f elastic/licensed-example/elasticsearch.yaml`
-7. Check: `./verify.sh elastic-basic elastic-licensed`
+7. Check each cluster's licence (RUNBOOK.md phase 5 step 2 has the command):
+   `basic` on the basic cluster, `trial` on the licensed one.
 
-You know it works when `verify.sh` prints `PASS`, and again after
+You know it works when both still hold after
 `kubectl -n elastic-system delete pod elastic-operator-0` and the same in
 `elastic-licensed-system`.
 
 If it fails:
-- `verify.sh` shows the basic cluster on `trial`: its namespace is in the licensed
+- The basic cluster shows `trial`: its namespace is in the licensed
   list, or the trial Secret is in `elastic-system`. Fix the list, then check with
   `kubectl get secret -A -l license.k8s.elastic.co/type`.
 - Step 4 fails on `ClusterRole "elastic-operator" exists`: `values-licensed.yaml` was

@@ -19,6 +19,50 @@ Names used below. Replace them everywhere if yours differ:
 | `elastic-licensed-system` | namespace of the new (licensed) operator |
 | `elastic-licensed` | namespace of the new licensed cluster |
 
+Every command is plain `kubectl` or `helm`. No script is needed.
+
+## Snapshot (taken in phase 0, repeated after phases 2, 3, 5 and 6)
+
+A snapshot records the basic side in text files. Comparing a later snapshot with
+snapshot 0 shows anything a phase touched. Set `N` to the phase number, run the
+commands from a working folder, and repeat the last block once per basic cluster.
+
+```bash
+N=0
+kubectl get elasticsearch -A --field-selector metadata.namespace!=elastic-licensed \
+  -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,HEALTH:.status.health,PHASE:.status.phase,VERSION:.status.version' > es-$N.txt
+kubectl get pods -A -l common.k8s.elastic.co/type --field-selector metadata.namespace!=elastic-licensed \
+  -o 'custom-columns=NS:.metadata.namespace,POD:.metadata.name,UID:.metadata.uid,RESTARTS:.status.containerStatuses[0].restartCount' > pods-$N.txt
+```
+
+Per basic cluster (set `NS` and `ES` from `es-0.txt`):
+
+```bash
+NS=<namespace>; ES=<elasticsearch name>
+POD=$(kubectl -n $NS get pod -l elasticsearch.k8s.elastic.co/cluster-name=$ES -o name | head -1)
+PW=$(kubectl -n $NS get secret $ES-es-elastic-user -o jsonpath='{.data.elastic}' | base64 -d)
+kubectl -n $NS exec $POD -c elasticsearch -- curl -sk -u "elastic:$PW" \
+  https://localhost:9200/_license "https://localhost:9200/_cat/indices?h=index,uuid,health&s=index" > $NS-$ES-$N.txt
+unset PW
+```
+
+The file holds the licence (`"type" : "basic"` and its `uid`), then one line per
+index: name, uuid, health. The password stays in a shell variable and is never
+printed.
+
+Compare snapshot `N` with snapshot 0:
+
+```bash
+diff es-0.txt es-$N.txt
+diff pods-0.txt pods-$N.txt
+diff $NS-$ES-0.txt $NS-$ES-$N.txt      # once per basic cluster
+```
+
+Expected: no output, with one exception. A live cluster creates indexes as it
+rolls over, so lines starting `>` in the last diff are new indexes and are fine. A
+line starting `<` means a licence, index, pod or health changed: stop and roll back
+the phase.
+
 ## Phase 0: pre-flight (changes nothing)
 
 1. Record the release and chart version. Both operators must run this version.
@@ -31,12 +75,9 @@ Names used below. Replace them everywhere if yours differ:
    A namespace you miss stops being managed in phase 2 (its pods keep running, but
    nothing reconciles them).
    ```bash
-   for k in elasticsearch kibana agent beat apmserver logstash elasticmapsserver \
-            enterprisesearch stackconfigpolicy elasticsearchautoscaler; do
-     kubectl get $k -A --no-headers 2>/dev/null | awk '{print $1}'
-   done | sort -u
+   kubectl get elasticsearch,kibana,agent,beat,apmserver,logstash,elasticmapsserver,enterprisesearch,stackconfigpolicy,elasticsearchautoscaler -A
    ```
-   Write the result down as `BASIC_NAMESPACES`.
+   Write down every namespace in the first column as `BASIC_NAMESPACES`.
 
 3. Confirm there is no licence in `elastic-system` today. Expected: no output.
    ```bash
@@ -49,19 +90,16 @@ Names used below. Replace them everywhere if yours differ:
 4. Confirm the values in git match what is deployed. Expected: no differences
    other than key order.
    ```bash
-   helm get values eck-operator -n elastic-system -o yaml > /tmp/eck-live-values.yaml
-   diff <(yq -P 'sort_keys(..)' /tmp/eck-live-values.yaml) <(yq -P 'sort_keys(..)' eck/values.yaml)
+   helm get values eck-operator -n elastic-system -o yaml > eck-live-values.yaml
+   diff eck-live-values.yaml eck/values.yaml
    ```
    `helm upgrade` without `--reuse-values` drops any live value that is not in the
    files you pass. A live value missing from git would be lost in phase 2. Add it
    to `eck/values.yaml` first.
 
-5. Take the baseline of the basic clusters.
-   ```bash
-   ./baseline.sh $BASIC_NAMESPACES > baseline-0.txt
-   cat baseline-0.txt
-   ```
-   Every cluster should show `health=green licence=basic ...`.
+5. Take snapshot 0 (section above, `N=0`). Check `es-0.txt` shows every cluster
+   `green` and each `$NS-$ES-0.txt` shows `"type" : "basic"`. Keep these files until
+   phase 6 is done.
 
 ## Phase 1: edit config as code (changes nothing live)
 
@@ -107,11 +145,7 @@ The operator pod restarts. Basic Elasticsearch pods do not.
    ```bash
    kubectl -n elastic-system get configmap elastic-operator -o jsonpath='{.data.eck\.yaml}' | grep namespaces
    ```
-3. Wait 5 minutes, then compare with the baseline. Expected: no output.
-   ```bash
-   ./baseline.sh $BASIC_NAMESPACES > baseline-2.txt
-   diff baseline-0.txt baseline-2.txt
-   ```
+3. Wait 5 minutes, then take snapshot 2 (`N=2`) and compare it with snapshot 0.
 4. Check the operator logs for errors on the basic clusters:
    ```bash
    kubectl -n elastic-system logs statefulset/elastic-operator --since=10m | grep -i '"level":"error"' | head
@@ -136,8 +170,8 @@ Rollback: `helm rollback eck-operator -n elastic-system` (back to cluster-wide).
 3. Check: no licence yet anywhere, and the basic side unchanged.
    ```bash
    kubectl get secret -A -l license.k8s.elastic.co/type          # expected: nothing
-   ./baseline.sh $BASIC_NAMESPACES > baseline-3.txt && diff baseline-0.txt baseline-3.txt
    ```
+   Then take snapshot 3 (`N=3`) and compare it with snapshot 0.
 
 Rollback: `helm uninstall eck-operator-licensed -n elastic-licensed-system`. It
 installs no CRDs, so this removes nothing shared. Never uninstall `eck-operator` in
@@ -165,17 +199,22 @@ does not restart it.
    kubectl apply -f elastic/licensed-example/elasticsearch.yaml
    kubectl -n elastic-licensed get elasticsearch -w     # until HEALTH green, PHASE Ready
    ```
-2. Verify the split:
+2. Check the licensed cluster's licence. Expected: `"type" : "trial"`.
    ```bash
-   ./verify.sh <one-basic-namespace> elastic-licensed   # PASS
-   ./baseline.sh $BASIC_NAMESPACES > baseline-5.txt && diff baseline-0.txt baseline-5.txt
+   PW=$(kubectl -n elastic-licensed get secret elastic-es-elastic-user -o jsonpath='{.data.elastic}' | base64 -d)
+   kubectl -n elastic-licensed exec elastic-es-default-0 -c elasticsearch -- curl -sk -u "elastic:$PW" https://localhost:9200/_license
+   unset PW
    ```
-3. Prove it survives operator restarts:
+   (Use your cluster and node set names in place of `elastic` and `default`.)
+3. Take snapshot 5 (`N=5`) and compare it with snapshot 0. The basic clusters must
+   still be `basic`.
+4. Prove it survives operator restarts:
    ```bash
    kubectl -n elastic-licensed-system delete pod elastic-operator-0
    kubectl -n elastic-system delete pod elastic-operator-0
    ```
-   Wait 10 minutes, then repeat step 2. Expected: `PASS` and no diff.
+   Wait 10 minutes, then repeat steps 2 and 3 with `N=5b`. Expected: `trial` on the
+   licensed cluster and no `<` lines in any diff.
 
 Then apply Kibana, Fleet and the rest of the licensed stack in `elastic-licensed`
 from your config as code, and test it through the trial.
@@ -202,9 +241,9 @@ Only after the licensed stack works from config as code.
    from your repo.
 4. Remove the `eck.k8s.elastic.co/es-observer-interval: "0s"` annotation from the
    licensed Elasticsearch and apply it. It guards a trial only.
-5. Final check: `./verify.sh <one-basic-namespace> elastic-licensed` shows the
-   licensed cluster on `enterprise`, and `diff baseline-0.txt` against a fresh
-   baseline shows nothing.
+5. Final check: the phase 5 step 2 command shows `"type" : "enterprise"` on the
+   licensed cluster, and snapshot 6 (`N=6`) compared with snapshot 0 shows no `<`
+   lines.
 
 ## Rules that keep the basic clusters safe
 
