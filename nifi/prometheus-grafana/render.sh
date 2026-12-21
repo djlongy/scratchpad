@@ -8,7 +8,7 @@ env_file=${1:?usage: render.sh <env file>}
 case $env_file in */*) ;; *) env_file=./$env_file ;; esac
 out=${2:-$here/out}
 vars=(NIFI_NAMESPACE NIFI_POD_LABEL NIFI_POD_LABEL_VALUE NIFI_PORT_NAME NIFI_HTTPS_PORT
-      NIFI_HOST_SUFFIX NIFI_CLIENT_CERT_SECRET NIFI_NODE_COUNT NIFI_FEED_COUNTER)
+      NIFI_HOST_SUFFIX NIFI_CLIENT_CERT_SECRET)
 set -a
 # shellcheck disable=SC1090
 . "$env_file"
@@ -16,7 +16,7 @@ set +a
 for v in "${vars[@]}"; do
   [ -n "${!v:-}" ] || { echo "render.sh: $v is not set in $env_file" >&2; exit 1; }
 done
-# Only these variables are replaced: $1, $labels and $value in the rules stay as written.
+# Only these variables are replaced: other $ text in the manifests stays as written.
 # shellcheck disable=SC2016  # literal ${VAR} names for envsubst
 shell_format=$(printf '${%s} ' "${vars[@]}")
 mkdir -p "$out"
