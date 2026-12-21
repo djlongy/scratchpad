@@ -23,7 +23,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 8,
+        "w": 12,
         "h": 4
       },
       "targets": [
@@ -73,66 +73,14 @@
         "uid": "${datasource}"
       },
       "gridPos": {
-        "x": 8,
+        "x": 12,
         "y": 0,
-        "w": 8,
+        "w": 12,
         "h": 4
       },
       "targets": [
         {
           "expr": "count(nifi_jvm_uptime{namespace=\"$namespace\"})",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          }
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "background"
-      }
-    },
-    {
-      "id": 3,
-      "type": "stat",
-      "title": "Firing NiFi alerts",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 8,
-        "h": 4
-      },
-      "targets": [
-        {
-          "expr": "count(ALERTS{alertname=~\"NiFi.*\",alertstate=\"firing\",namespace=\"$namespace\"}) or vector(0)",
           "refId": "A",
           "datasource": {
             "type": "prometheus",

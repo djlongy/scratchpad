@@ -1,8 +1,8 @@
 # NiFi 2.x metrics in Prometheus and Grafana
 
-Scrape every node of a NiFi 2.x cluster with the Prometheus Operator, alert on cluster, flow and
-disk health, and show it in two Grafana dashboards. Plain YAML and JSON, applied by hand, so a
-change to whichever chart installs NiFi cannot silently change your monitoring.
+Scrape every node of a NiFi 2.x cluster with the Prometheus Operator and show cluster, flow and
+disk health in two Grafana dashboards. Monitoring only, no alert rules. Plain YAML and JSON,
+applied by hand, so a change to whichever chart installs NiFi cannot silently change your monitoring.
 
 Works with any NiFi install on Kubernetes or OpenShift. The defaults suit the
 [gradata-systems/nifi-helm-chart](https://github.com/gradata-systems/nifi-helm-chart).
@@ -10,12 +10,9 @@ Works with any NiFi install on Kubernetes or OpenShift. The defaults suit the
 | File | What it is |
 |---|---|
 | `manifests/podmonitor.yaml` | Scrapes each NiFi pod at `/nifi-api/flow/metrics/prometheus` over HTTPS with a client certificate |
-| `manifests/prometheusrule.yaml` | 10 alerts: scrape down, metrics missing, node missing or disconnected, clustering bulletins, back pressure, error bulletins, repository disk, heap. Plus a recording rule that puts the process group name on connection alerts |
-| `manifests/prometheusrule-feeds.yaml` | Optional: an attribute value (for example a feed) that goes silent or drops to under 30% of yesterday |
 | `dashboards/nifi-overview.json` | Nodes, back pressure, queues, connection fill, bulletins, heap, threads, repositories, cluster membership |
 | `dashboards/nifi-arrivals.json` | Listener receive rates and FlowFiles per attribute value, today against yesterday |
-| `render.sh`, `env.example` | Fill your values into the manifests and write them to `out/` |
-| `tests/rules-test.sh` | promtool unit tests for the rules |
+| `render.sh`, `env.example` | Fill your values into the PodMonitor and write it to `out/` |
 
 ## Why the scrape looks the way it does
 
@@ -32,12 +29,12 @@ Works with any NiFi install on Kubernetes or OpenShift. The defaults suit the
 ## Requirements
 
 - NiFi 2.x with TLS. Each pod's host name is `<pod name>.<something>` and is in its certificate.
-- Prometheus Operator CRDs (`PodMonitor`, `PrometheusRule`): kube-prometheus-stack, or OpenShift
+- Prometheus Operator `PodMonitor` CRD: kube-prometheus-stack, or OpenShift
   user workload monitoring.
 - A Secret in the NiFi namespace with `ca.crt`, `tls.crt` and `tls.key` for a client certificate
   that NiFi trusts. The gradata chart creates `<release fullname>-tls`.
 - Grafana 10 or later with a Prometheus data source.
-- On your workstation: `envsubst` (gettext), and `promtool` and `yq` to run the tests.
+- On your workstation: `envsubst` (gettext).
 
 ## Install
 
@@ -65,14 +62,12 @@ Works with any NiFi install on Kubernetes or OpenShift. The defaults suit the
 
    ```bash
    ./render.sh env
-   oc apply -f out/podmonitor.yaml -f out/prometheusrule.yaml
-   oc apply -f out/prometheusrule-feeds.yaml   # only with the counters below
+   oc apply -f out/podmonitor.yaml
    ```
 
-   kube-prometheus-stack selects PodMonitors and rules by label (by default
+   kube-prometheus-stack selects PodMonitors by label (by default
    `release: <stack release name>`). Add that label under `metadata.labels` in `out/` before you
-   apply, or set the stack's `podMonitorSelectorNilUsesHelmValues` and
-   `ruleSelectorNilUsesHelmValues` to `false`.
+   apply, or set the stack's `podMonitorSelectorNilUsesHelmValues` to `false`.
 
 5. Check the targets: one `UP` target per NiFi node under `podMonitor/<namespace>/nifi-metrics`
    (Prometheus **Status > Targets**, or **Observe > Targets** in the OpenShift console). Then run
@@ -122,10 +117,6 @@ Works with any NiFi install on Kubernetes or OpenShift. The defaults suit the
    service CA (`/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt` in the Grafana pod)
    or skip verify while testing. Keep the token in a Secret, not in the dashboard.
 
-The rules use only NiFi metrics and `up`, because rules in a user namespace see only that
-namespace's metrics. NiFi pod readiness comes from the platform's kube-state-metrics, which those
-rules cannot read.
-
 ## Count arrivals per attribute value
 
 NiFi metrics carry no FlowFile attributes, so "how many FlowFiles arrived per feed" needs a counter
@@ -139,12 +130,12 @@ that validates the attribute):
 
 Use your own attribute in place of `Feed`. A ListenHTTP turns request headers into attributes
 with **HTTP Headers to receive as Attributes (Regex)**. If you rename `count-feed`, set
-`NIFI_FEED_COUNTER` and the dashboard's **Counter processor** box to the new name, and keep the
+the dashboard's **Counter processor** box to the new name, and keep the
 `-bytes` suffix on the second one.
 
 Prometheus then gets
 `nifi_processor_counters{processor_name="count-feed", counter_name="<attribute value>"}`. That
-value is the count in a rolling 5 minute window per node, not a running total, so the rules and
+value is the count in a rolling 5 minute window per node, not a running total, so the
 panels use `avg_over_time` scaled by the range (`12 x` for an hour), never `increase()` or `rate()`.
 In NiFi itself, the global menu's **Counters** page shows the same counters as running totals
 since the node started.
@@ -157,8 +148,3 @@ series at will. `count(nifi_processor_counters{processor_name="count-feed"})` sh
 
 - `nifi_amount_flowfiles_received`, `nifi_amount_items_input` and friends are also 5 minute
   totals, so the dashboards divide by 300 for a per-second rate.
-- The silence and drop alerts compare with the same hour on earlier days, so they need at least
-  one day (drop) to three days (silence) of retention before they can fire.
-- Thresholds (80/95% disk, 90% heap, 30% of yesterday) are starting points. Tune them after a
-  week of data.
-- `tests/rules-test.sh` renders `env.example` and runs promtool unit tests on the result.
