@@ -1,0 +1,44 @@
+# Scrapes every NiFi node directly at /nifi-api/flow/metrics/prometheus.
+#
+# NiFi 2 serves this endpoint only over HTTPS and only to an authorised client,
+# so Prometheus presents a client certificate (the ${NIFI_CLIENT_CERT_SECRET}
+# Secret). NiFi also rejects a request whose Host header or TLS server name is
+# not one of its own host names, so the target address is rewritten from the pod
+# IP to <pod>.${NIFI_HOST_SUFFIX}, the name NiFi listens on and its certificate
+# carries.
+#
+# Values in ${...} are filled in by render.sh from your env file.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: nifi-metrics
+  namespace: ${NIFI_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: nifi-metrics
+    app.kubernetes.io/part-of: nifi-monitoring
+spec:
+  selector:
+    matchLabels:
+      ${NIFI_POD_LABEL}: "${NIFI_POD_LABEL_VALUE}"
+  podMetricsEndpoints:
+    - port: ${NIFI_PORT_NAME}
+      path: /nifi-api/flow/metrics/prometheus
+      scheme: https
+      interval: 30s
+      scrapeTimeout: 20s
+      tlsConfig:
+        ca:
+          secret:
+            name: ${NIFI_CLIENT_CERT_SECRET}
+            key: ca.crt
+        cert:
+          secret:
+            name: ${NIFI_CLIENT_CERT_SECRET}
+            key: tls.crt
+        keySecret:
+          name: ${NIFI_CLIENT_CERT_SECRET}
+          key: tls.key
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: __address__
+          replacement: $1.${NIFI_HOST_SUFFIX}:${NIFI_HTTPS_PORT}

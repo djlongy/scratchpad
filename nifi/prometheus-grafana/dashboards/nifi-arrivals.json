@@ -1,0 +1,675 @@
+{
+  "title": "NiFi arrivals by attribute",
+  "uid": "nifi-arrivals",
+  "tags": [
+    "nifi"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {},
+        "hide": 0,
+        "refresh": 1
+      },
+      {
+        "name": "namespace",
+        "label": "NiFi namespace",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(nifi_jvm_uptime, namespace)",
+          "refId": "namespace"
+        },
+        "definition": "label_values(nifi_jvm_uptime, namespace)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {}
+      },
+      {
+        "name": "counter",
+        "label": "Counter processor",
+        "type": "textbox",
+        "query": "count-feed",
+        "current": {
+          "text": "count-feed",
+          "value": "count-feed"
+        }
+      },
+      {
+        "name": "listener",
+        "label": "Listener",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(nifi_amount_flowfiles_received{namespace=\"$namespace\",component_type=\"Processor\"}, component_name)",
+          "refId": "listener"
+        },
+        "definition": "label_values(nifi_amount_flowfiles_received{namespace=\"$namespace\",component_type=\"Processor\"}, component_name)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "feed",
+        "label": "Value",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\"}, counter_name)",
+          "refId": "feed"
+        },
+        "definition": "label_values(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\"}, counter_name)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Values seen in the last 30 minutes",
+      "description": "Attribute values with at least one FlowFile counted in the last 30 minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(sum by (counter_name)(max_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[30m])) > 0)",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Firing arrival alerts",
+      "description": "NiFiFeedSilent and NiFiFeedDropped (prometheusrule-feeds.yaml).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(ALERTS{alertname=~\"NiFiFeedSilent|NiFiFeedDropped\",namespace=\"$namespace\",alertstate=\"firing\"}) or vector(0)",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "FlowFiles per second, selected listeners",
+      "description": "NiFi reports FlowFiles received over the last 5 minutes; divided by 300. Summed over nodes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(nifi_amount_flowfiles_received{namespace=\"$namespace\",component_type=\"Processor\",component_name=~\"$listener\"}) / 300",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Bytes per second, selected listeners",
+      "description": "Bytes received over the last 5 minutes, divided by 300. Summed over nodes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(nifi_amount_bytes_received{namespace=\"$namespace\",component_type=\"Processor\",component_name=~\"$listener\"}) / 300",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Live arrivals by value",
+      "description": "Each attribute value and how many FlowFiles the counter saw for it. Last 5 minutes is exact; longer ranges are averaged from the 5 minute windows.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bytes last hour"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (counter_name)(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "12 * sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[1h]))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "288 * sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[24h]))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "12 * sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"${counter}-bytes\",counter_name=~\"$feed\"}[1h]))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "counter_name": "value",
+              "Value #A": "FlowFiles last 5 min",
+              "Value #B": "FlowFiles last hour",
+              "Value #C": "FlowFiles last 24h",
+              "Value #D": "bytes last hour"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "FlowFiles last hour",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "FlowFiles per second by listener",
+      "description": "NiFi's received metric is a rolling 5 minute total, so it is divided by 300; rate() would read each dip as a counter reset.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (component_name)(nifi_amount_flowfiles_received{namespace=\"$namespace\",component_type=\"Processor\",component_name=~\"$listener\"}) / 300",
+          "legendFormat": "{{component_name}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Bytes per second by listener",
+      "description": "Bytes received over the last 5 minutes, divided by 300.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (component_name)(nifi_amount_bytes_received{namespace=\"$namespace\",component_type=\"Processor\",component_name=~\"$listener\"}) / 300",
+          "legendFormat": "{{component_name}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "FlowFiles per 15 minutes by value",
+      "description": "From the $counter UpdateCounter. The counter holds the FlowFiles counted in a rolling 5 minute window per node, not a running total, so a range of T is T/300 x its average. A sender that batches shows as spikes, so 15 minute windows read better than 5.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "3 * sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[15m]))",
+          "legendFormat": "{{counter_name}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Bytes per second by value",
+      "description": "From the ${counter}-bytes UpdateCounter (Delta = ${fileSize}), averaged over 15 minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"${counter}-bytes\",counter_name=~\"$feed\"}[15m])) / 300",
+          "legendFormat": "{{counter_name}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "FlowFiles per hour by value, today and yesterday",
+      "description": "Dashed lines are the same time yesterday, the baseline NiFiFeedDropped compares against.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* yesterday"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "12 * sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[1h]))",
+          "legendFormat": "{{counter_name}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "12 * sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[1h] offset 1d))",
+          "legendFormat": "{{counter_name}} yesterday"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Last hour against the same hour yesterday",
+      "description": "FlowFiles in the last hour, in the same hour yesterday, and today as a percentage of yesterday. NiFiFeedDropped fires under 30% (baseline at least 12), NiFiFeedSilent at 0 in 30 minutes (baseline at least 6).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "percent of yesterday"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 30
+                    },
+                    {
+                      "color": "green",
+                      "value": 70
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "12 * sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[1h]))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "12 * sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[1h] offset 1d))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "100 * sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[1h])) / sum by (counter_name)(avg_over_time(nifi_processor_counters{namespace=\"$namespace\",processor_name=\"$counter\",counter_name=~\"$feed\"}[1h] offset 1d))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "counter_name": "value",
+              "Value #A": "last hour",
+              "Value #B": "same hour yesterday",
+              "Value #C": "percent of yesterday"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "percent of yesterday"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "description": "FlowFiles per attribute value (for example a Feed header) from an UpdateCounter processor, plus the listener processors that receive them. See the README, \"Count arrivals per attribute value\"."
+}
