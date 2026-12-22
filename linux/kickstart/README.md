@@ -40,6 +40,3 @@ plaintext passwords for `--iscrypted` SHA-512 hashes.
 
 - [`linux/fapolicyd/`](../fapolicyd/) — debugging fapolicyd denials and
   whitelisting more applications post-install.
-- [`files/fapolicyd-rule-templates/`](https://github.com/newen-systems/ansible-infra-roles/tree/main/files/fapolicyd-rule-templates/)
-  — Jinja templates for app-specific allow rules consumed by
-  [`roles/common/tasks/fapolicyd.yml`](https://github.com/newen-systems/ansible-infra-roles/blob/main/roles/common/tasks/fapolicyd.yml).
